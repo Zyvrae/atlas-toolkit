@@ -124,9 +124,8 @@ const SCRAMBLE_TRANSITION: Transition = {
 };
 
 const SETTLE_TRANSITION: Transition = {
-  type: "spring",
-  stiffness: 300,
-  damping: 20,
+  duration: 1.4,
+  ease: [0.45, 0, 0.55, 1],
 };
 
 function clamp(v: number, min: number, max: number) {
@@ -412,8 +411,6 @@ export function DotWordmark() {
         charBuckets[clamp(src.charIdx, 0, charCount - 1)].push(idx);
       });
 
-      const maxCharDelay = (charCount - 1) * 60;
-
       for (let cIdx = 0; cIdx < charCount; cIdx++) {
         const charStart = offsetMs + cIdx * 60;
         const indices = charBuckets[cIdx];
@@ -444,7 +441,7 @@ export function DotWordmark() {
 
         // Scramble 300-1800ms (random 150-250ms per character)
         const scrambleStart = charStart + 300;
-        const scrambleEnd = charStart + 1800;
+        const scrambleEnd = offsetMs + 1800;
 
         const scheduleScramble = (t: number) => {
           if (t >= scrambleEnd) return;
@@ -484,33 +481,27 @@ export function DotWordmark() {
         };
 
         scheduleScramble(scrambleStart);
-
-        // Settle 1800-2300ms into the OTHER word's shape
-        schedule(() => {
-          setCharPhases((prev) => {
-            const next = [...prev];
-            next[cIdx] = "settle";
-            return next;
-          });
-          setTargets((prev) => {
-            const next = [...prev];
-            indices.forEach((pIdx) => {
-              const dest = getDest(pairs[pIdx]);
-              const vis = hasDest(pairs[pIdx]);
-              next[pIdx] = {
-                cx: dest.x,
-                cy: dest.y,
-                r: vis ? endR : 0.35,
-                visible: vis,
-                charIdx: cIdx,
-              };
-            });
-            return next;
-          });
-        }, scrambleEnd);
       }
 
-      schedule(onSettled, offsetMs + maxCharDelay + 2300);
+      // Settle 1800-3200ms: all dots start together and arrive together (1400ms)
+      schedule(() => {
+        setCharPhases(WORD.map(() => "settle"));
+        setTargets(
+          pairs.map((p) => {
+            const dest = getDest(p);
+            const vis = hasDest(p);
+            return {
+              cx: dest.x,
+              cy: dest.y,
+              r: vis ? endR : 0.35,
+              visible: vis,
+              charIdx: dest.charIdx,
+            };
+          })
+        );
+      }, offsetMs + 1800);
+
+      schedule(onSettled, offsetMs + 3200);
     },
     [pairs, schedule]
   );
