@@ -12,3 +12,4 @@ Every collected item, logged when added. Copy the matching line into the hackath
 | Chrome DevTools MCP | skills | https://github.com/ChromeDevTools/chrome-devtools-mcp | BSD-3-Clause | 2026-12-18 |
 | Motion Primitives | skills | https://github.com/ibelick/motion-primitives | MIT | 2026-12-18 |
 | AI Website Cloner | skills | https://github.com/JCodesMore/ai-website-cloner-template | MIT | 2026-12-18 |
+| lab playground (Next.js + shadcn + motion) | lab | https://nextjs.org | MIT | 2026-12-18 |
