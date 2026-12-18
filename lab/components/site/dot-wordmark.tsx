@@ -59,6 +59,12 @@ const BASE_R = CELL * 0.52; // 10.4
 const GATHER_R = BASE_R * 1.15;
 const GOO_STD_DEV = Number((BASE_R * 0.28).toFixed(2)); // 2.91
 
+const KANJI_CELL = CELL * 0.55; // 11
+const KANJI_R = KANJI_CELL * 0.46; // 5.06 (reduced from 0.52 so strokes stay distinct)
+const KANJI_GATHER_R = KANJI_R * 1.15;
+const KANJI_GOO_STD_DEV = Number((KANJI_R * 0.28).toFixed(2)); // 1.60
+const MAX_DOTS = 319;
+
 type Phase =
   | "rest-latin"
   | "gather-to-kanji"
@@ -84,14 +90,14 @@ interface Pair {
 }
 
 const GATHER_TRANSITION: Transition = {
-  duration: 0.25,
+  duration: 0.15,
   ease: [0.65, 0, 0.35, 1],
 };
 
 const SETTLE_TRANSITION: Transition = {
   type: "spring",
-  stiffness: 300,
-  damping: 22,
+  stiffness: 420,
+  damping: 26,
 };
 
 function buildLatinDots(): Point[] {
@@ -144,40 +150,46 @@ function sampleKanjiDots(fontFamily: string): Point[] {
   ctx.fillStyle = "#000000";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `900 148px ${fontFamily}, "Noto Sans JP", sans-serif`;
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = "#000000";
+  ctx.font = `900 136px ${fontFamily}, "Noto Sans JP", sans-serif`;
 
-  const leftCenter = INNER_W / 2 - 115;
-  const rightCenter = INNER_W / 2 + 115;
-  const textY = INNER_H / 2 + 6;
+  const leftCenter = INNER_W / 2 - 96;
+  const rightCenter = INNER_W / 2 + 96;
+  const textY = INNER_H / 2 + 4;
 
   ctx.fillText("抗", leftCenter, textY);
-  ctx.strokeText("抗", leftCenter, textY);
   ctx.fillText("体", rightCenter, textY);
-  ctx.strokeText("体", rightCenter, textY);
 
   const img = ctx.getImageData(0, 0, INNER_W, INNER_H).data;
+  const cols = Math.floor(INNER_W / KANJI_CELL);
+  const rows = Math.floor(INNER_H / KANJI_CELL);
+  const offsetX = (INNER_W - cols * KANJI_CELL) / 2;
+  const offsetY = (INNER_H - rows * KANJI_CELL) / 2;
   const pts: Point[] = [];
 
-  for (let row = 0; row < TOTAL_ROWS; row++) {
-    for (let col = 0; col < TOTAL_COLS; col++) {
-      const cx = Math.floor(col * CELL + CELL / 2);
-      const cy = Math.floor(row * CELL + CELL / 2);
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const cx = offsetX + col * KANJI_CELL + KANJI_CELL / 2;
+      const cy = offsetY + row * KANJI_CELL + KANJI_CELL / 2;
 
-      // Sample cell centre (with small 3px fallback so thin strokes don't drop out)
-      let filled = false;
-      for (let dy = -2; dy <= 2 && !filled; dy += 2) {
-        for (let dx = -2; dx <= 2 && !filled; dx += 2) {
-          const sx = Math.min(INNER_W - 1, Math.max(0, cx + dx));
-          const sy = Math.min(INNER_H - 1, Math.max(0, cy + dy));
-          if (img[(sy * INNER_W + sx) * 4 + 3] > 90) {
-            filled = true;
+      // 3x3 point grid inside the cell; "on" if >= 50% (5/9) are filled
+      let filledCount = 0;
+      for (const oy of [-0.28, 0, 0.28]) {
+        for (const ox of [-0.28, 0, 0.28]) {
+          const sx = Math.min(
+            INNER_W - 1,
+            Math.max(0, Math.round(cx + ox * KANJI_CELL))
+          );
+          const sy = Math.min(
+            INNER_H - 1,
+            Math.max(0, Math.round(cy + oy * KANJI_CELL))
+          );
+          if (img[(sy * INNER_W + sx) * 4 + 3] > 80) {
+            filledCount++;
           }
         }
       }
 
-      if (filled) {
+      if (filledCount >= 5) {
         const isLeft = cx < INNER_W / 2;
         pts.push({
           x: PAD + cx,
@@ -189,7 +201,7 @@ function sampleKanjiDots(fontFamily: string): Point[] {
     }
   }
 
-  return pts.sort((a, b) => a.x - b.x || a.y - b.y);
+  return pts.slice(0, MAX_DOTS).sort((a, b) => a.x - b.x || a.y - b.y);
 }
 
 function nearestPoint(target: Point, candidates: Point[]): Point {
@@ -318,20 +330,20 @@ export function DotWordmark() {
     isRunningRef.current = true;
     clearAllTimers();
 
-    // KŌTAI -> 抗体 (~1400ms)
+    // KŌTAI -> 抗体 (850ms)
     setPhase("gather-to-kanji");
-    schedule(() => setPhase("flow-to-kanji"), 250);
-    schedule(() => setPhase("settle-kanji"), 1100);
-    schedule(() => setPhase("hold-kanji"), 1400);
+    schedule(() => setPhase("flow-to-kanji"), 150);
+    schedule(() => setPhase("settle-kanji"), 650);
+    schedule(() => setPhase("hold-kanji"), 850);
 
-    // Hold 抗体 for 1.8s (1400 -> 3200ms), then flow back to KŌTAI (~1400ms)
-    schedule(() => setPhase("gather-to-latin"), 3200);
-    schedule(() => setPhase("flow-to-latin"), 3450);
-    schedule(() => setPhase("settle-latin"), 4300);
+    // Hold 抗体 for 3.5s (850 -> 4350ms), then return to KŌTAI (850ms)
+    schedule(() => setPhase("gather-to-latin"), 4350);
+    schedule(() => setPhase("flow-to-latin"), 4500);
+    schedule(() => setPhase("settle-latin"), 5000);
     schedule(() => {
       setPhase("rest-latin");
       isRunningRef.current = false;
-    }, 4650);
+    }, 5200);
   }, [clearAllTimers, pairs.length, prefersReducedMotion, schedule]);
 
   // Auto-play once on first scroll into view
@@ -347,6 +359,11 @@ export function DotWordmark() {
       runSequence();
     }
   }, [inView, pairs.length, prefersReducedMotion, runSequence]);
+
+  const useKanjiFilter =
+    phase === "settle-kanji" ||
+    phase === "hold-kanji" ||
+    phase === "gather-to-latin";
 
   return (
     <svg
@@ -372,9 +389,26 @@ export function DotWordmark() {
           />
           <feComposite in="SourceGraphic" in2="goo" operator="atop" />
         </filter>
+        <filter id="goo-kanji" colorInterpolationFilters="sRGB">
+          <feGaussianBlur
+            in="SourceGraphic"
+            stdDeviation={KANJI_GOO_STD_DEV}
+            result="blur"
+          />
+          <feColorMatrix
+            in="blur"
+            type="matrix"
+            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"
+            result="goo"
+          />
+          <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+        </filter>
       </defs>
 
-      <g filter="url(#goo)" aria-hidden="true">
+      <g
+        filter={useKanjiFilter ? "url(#goo-kanji)" : "url(#goo)"}
+        aria-hidden="true"
+      >
         {prefersReducedMotion || phase === "rest-latin" || pairs.length === 0
           ? latinDots.map((dot, idx) => (
               <circle
@@ -391,7 +425,7 @@ export function DotWordmark() {
                   key={`kanji-${idx}`}
                   cx={dot.x}
                   cy={dot.y}
-                  r={BASE_R}
+                  r={KANJI_R}
                   fill="var(--ink)"
                 />
               ))
@@ -404,9 +438,9 @@ export function DotWordmark() {
                 if (phase === "gather-to-kanji") {
                   if (!pair.hasFrom) return null;
                   const gx =
-                    pair.from.x + (pair.from.centerX - pair.from.x) * 0.2;
+                    pair.from.x + (pair.from.centerX - pair.from.x) * 0.15;
                   const gy =
-                    pair.from.y + (pair.from.centerY - pair.from.y) * 0.2;
+                    pair.from.y + (pair.from.centerY - pair.from.y) * 0.15;
                   return (
                     <motion.circle
                       key={`pair-${idx}`}
@@ -422,12 +456,12 @@ export function DotWordmark() {
 
                 if (phase === "flow-to-kanji") {
                   const startX =
-                    pair.from.x + (pair.from.centerX - pair.from.x) * 0.2;
+                    pair.from.x + (pair.from.centerX - pair.from.x) * 0.15;
                   const startY =
-                    pair.from.y + (pair.from.centerY - pair.from.y) * 0.2;
+                    pair.from.y + (pair.from.centerY - pair.from.y) * 0.15;
                   const mid = arcMidpoint(startX, startY, pair.to.x, pair.to.y);
                   const startR = pair.hasFrom ? GATHER_R : 0.2;
-                  const endR = pair.hasTo ? BASE_R : 0.2;
+                  const endR = pair.hasTo ? KANJI_R : 0.2;
                   return (
                     <motion.circle
                       key={`pair-${idx}`}
@@ -441,10 +475,10 @@ export function DotWordmark() {
                         r: endR,
                       }}
                       transition={{
-                        duration: 0.5,
-                        delay: normX * 0.35,
+                        duration: 0.25,
+                        delay: normX * 0.25,
                         times: [0, 0.5, 1],
-                        ease: [0.65, 0, 0.35, 1],
+                        ease: [0.7, 0, 0.2, 1],
                       }}
                     />
                   );
@@ -457,9 +491,9 @@ export function DotWordmark() {
                       key={`pair-${idx}`}
                       cx={pair.to.x}
                       cy={pair.to.y}
-                      r={BASE_R}
+                      r={KANJI_R}
                       fill="var(--ink)"
-                      animate={{ cx: pair.to.x, cy: pair.to.y, r: BASE_R }}
+                      animate={{ cx: pair.to.x, cy: pair.to.y, r: KANJI_R }}
                       transition={SETTLE_TRANSITION}
                     />
                   );
@@ -467,16 +501,18 @@ export function DotWordmark() {
 
                 if (phase === "gather-to-latin") {
                   if (!pair.hasTo) return null;
-                  const gx = pair.to.x + (pair.to.centerX - pair.to.x) * 0.2;
-                  const gy = pair.to.y + (pair.to.centerY - pair.to.y) * 0.2;
+                  const gx =
+                    pair.to.x + (pair.to.centerX - pair.to.x) * 0.15;
+                  const gy =
+                    pair.to.y + (pair.to.centerY - pair.to.y) * 0.15;
                   return (
                     <motion.circle
                       key={`pair-${idx}`}
                       cx={pair.to.x}
                       cy={pair.to.y}
-                      r={BASE_R}
+                      r={KANJI_R}
                       fill="var(--ink)"
-                      animate={{ cx: gx, cy: gy, r: GATHER_R }}
+                      animate={{ cx: gx, cy: gy, r: KANJI_GATHER_R }}
                       transition={GATHER_TRANSITION}
                     />
                   );
@@ -484,16 +520,16 @@ export function DotWordmark() {
 
                 if (phase === "flow-to-latin") {
                   const startX =
-                    pair.to.x + (pair.to.centerX - pair.to.x) * 0.2;
+                    pair.to.x + (pair.to.centerX - pair.to.x) * 0.15;
                   const startY =
-                    pair.to.y + (pair.to.centerY - pair.to.y) * 0.2;
+                    pair.to.y + (pair.to.centerY - pair.to.y) * 0.15;
                   const mid = arcMidpoint(
                     startX,
                     startY,
                     pair.from.x,
                     pair.from.y
                   );
-                  const startR = pair.hasTo ? GATHER_R : 0.2;
+                  const startR = pair.hasTo ? KANJI_GATHER_R : 0.2;
                   const endR = pair.hasFrom ? BASE_R : 0.2;
                   const normBackX = Math.min(
                     1,
@@ -512,10 +548,10 @@ export function DotWordmark() {
                         r: endR,
                       }}
                       transition={{
-                        duration: 0.5,
-                        delay: normBackX * 0.35,
+                        duration: 0.25,
+                        delay: normBackX * 0.25,
                         times: [0, 0.5, 1],
-                        ease: [0.65, 0, 0.35, 1],
+                        ease: [0.7, 0, 0.2, 1],
                       }}
                     />
                   );
