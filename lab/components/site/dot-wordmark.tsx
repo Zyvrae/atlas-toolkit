@@ -70,82 +70,94 @@ const TOTAL_COLS = WORD.length * LETTER_COLS + (WORD.length - 1) * GAP_COLS; // 
 const TOTAL_ROWS = LETTER_ROWS + MACRON_ROWS; // 11
 
 const CELL = 11;
-const PAD = CELL * 2; // 22 (2 cells padding on every side)
+const PAD = CELL * 2; // 22
 const BOX_W = TOTAL_COLS * CELL; // 517
 const BOX_H = TOTAL_ROWS * CELL; // 121
 const BOX_X = PAD;
 const BOX_Y = PAD;
 const VIEW_W = BOX_W + PAD * 2; // 561
 const VIEW_H = BOX_H + PAD * 2; // 165
-const CENTER_X = VIEW_W / 2;
-const CENTER_Y = VIEW_H / 2;
 
-const R = CELL * 0.46; // 5.06
-const SWELL_R = R * 1.15;
-const GOO_REST_STD = Number((R * 0.28).toFixed(2)); // 1.42
-const GOO_BOOST_STD = Number((R * 0.45).toFixed(2)); // 2.28
+const LATIN_R = CELL * 0.54; // 5.94
+const KANJI_R = CELL * 0.46; // 5.06
+const GOO_STD_DEV = Number((KANJI_R * 0.28).toFixed(2)); // 1.42
 const MAX_DOTS = 319;
 
-type Phase =
-  | "rest-latin"
-  | "vortex"
-  | "bloom"
-  | "settle-kanji"
-  | "hold-kanji"
-  | "unzip"
-  | "land"
-  | "settle-latin";
+type Phase = "rest-latin" | "animating" | "hold-kanji";
+type CharPhase = "rest" | "melt" | "scramble" | "settle";
 
-interface Point {
+interface DotPoint {
   x: number;
   y: number;
+  charIdx: number;
+  boxX: number;
+  boxY: number;
+  boxW: number;
+  boxH: number;
+  centerX: number;
+  centerY: number;
 }
 
 interface Pair {
-  from: Point;
-  to: Point;
+  from: DotPoint;
+  to: DotPoint;
   hasFrom: boolean;
   hasTo: boolean;
-  clusterX: number;
-  clusterY: number;
-  vortexMidX: number;
-  vortexMidY: number;
-  bloomMidX: number;
-  bloomMidY: number;
-  distNorm: number;
-  angleNorm: number;
-  laneX: number;
-  laneY: number;
-  laneWaveY: number;
-  landNormX: number;
-  moveDuration: number;
 }
+
+interface DotTarget {
+  cx: number;
+  cy: number;
+  r: number;
+  visible: boolean;
+  charIdx: number;
+}
+
+const MELT_TRANSITION: Transition = {
+  duration: 0.3,
+  ease: [0.65, 0, 0.35, 1],
+};
+
+const SCRAMBLE_TRANSITION: Transition = {
+  duration: 0.14,
+  ease: [0.22, 1, 0.36, 1],
+};
 
 const SETTLE_TRANSITION: Transition = {
   type: "spring",
-  stiffness: 420,
-  damping: 26,
+  stiffness: 300,
+  damping: 20,
 };
-
-const SMOOTH_EASE = [0.45, 0, 0.15, 1] as const;
 
 function clamp(v: number, min: number, max: number) {
   return v < min ? min : v > max ? max : v;
 }
 
-function buildLatinDots(): Point[] {
-  const pts: Point[] = [];
+function buildLatinDots(): DotPoint[] {
+  const pts: DotPoint[] = [];
 
   WORD.forEach((letter, letterIdx) => {
     const grid = LETTERS[letter];
     const colOffset = letterIdx * (LETTER_COLS + GAP_COLS);
+    const boxX = BOX_X + colOffset * CELL;
+    const boxY = BOX_Y + MACRON_ROWS * CELL;
+    const boxW = LETTER_COLS * CELL;
+    const boxH = LETTER_ROWS * CELL;
+    const centerX = boxX + boxW / 2;
+    const centerY = boxY + boxH / 2;
 
     if (letter === "O") {
-      // 4-dot macron bar 1 row above O
       for (const c of [1.5, 2.5, 3.5, 4.5]) {
         pts.push({
           x: BOX_X + (colOffset + c) * CELL + CELL / 2,
           y: BOX_Y + CELL / 2,
+          charIdx: letterIdx,
+          boxX,
+          boxY: BOX_Y,
+          boxW,
+          boxH: BOX_H,
+          centerX,
+          centerY,
         });
       }
     }
@@ -156,6 +168,13 @@ function buildLatinDots(): Point[] {
           pts.push({
             x: BOX_X + (colOffset + colIdx) * CELL + CELL / 2,
             y: BOX_Y + (rowIdx + MACRON_ROWS) * CELL + CELL / 2,
+            charIdx: letterIdx,
+            boxX,
+            boxY,
+            boxW,
+            boxH,
+            centerX,
+            centerY,
           });
         }
       }
@@ -165,7 +184,7 @@ function buildLatinDots(): Point[] {
   return pts.sort((a, b) => a.x - b.x || a.y - b.y);
 }
 
-function sampleKanjiInBox(font: string): Point[] {
+function sampleKanjiInBox(font: string): DotPoint[] {
   const srcW = 700;
   const srcH = 220;
   const src = document.createElement("canvas");
@@ -174,12 +193,13 @@ function sampleKanjiInBox(font: string): Point[] {
   const sctx = src.getContext("2d");
   if (!sctx) return [];
 
+  // Tight ~1.5-cell gap between 抗 and 体
   sctx.fillStyle = "#000000";
   sctx.textAlign = "center";
   sctx.textBaseline = "middle";
   sctx.font = `900 132px ${font}, "Noto Sans JP", sans-serif`;
-  sctx.fillText("抗", srcW / 2 - 120, srcH / 2 + 4);
-  sctx.fillText("体", srcW / 2 + 120, srcH / 2 + 4);
+  sctx.fillText("抗", srcW / 2 - 74, srcH / 2 + 4);
+  sctx.fillText("体", srcW / 2 + 74, srcH / 2 + 4);
 
   const srcData = sctx.getImageData(0, 0, srcW, srcH).data;
   let minX = srcW;
@@ -198,26 +218,26 @@ function sampleKanjiInBox(font: string): Point[] {
   }
   if (maxX <= minX || maxY <= minY) return [];
 
+  const srcBoxW = maxX - minX + 1;
+  const srcBoxH = maxY - minY + 1;
+  const scale = BOX_H / srcBoxH;
+  const drawW = Math.min(BOX_W, srcBoxW * scale);
+  const drawX = (BOX_W - drawW) / 2;
+
   const norm = document.createElement("canvas");
   norm.width = BOX_W;
   norm.height = BOX_H;
   const nctx = norm.getContext("2d");
   if (!nctx) return [];
 
-  nctx.drawImage(
-    src,
-    minX,
-    minY,
-    maxX - minX + 1,
-    maxY - minY + 1,
-    0,
-    0,
-    BOX_W,
-    BOX_H
-  );
+  nctx.drawImage(src, minX, minY, srcBoxW, srcBoxH, drawX, 0, drawW, BOX_H);
 
   const img = nctx.getImageData(0, 0, BOX_W, BOX_H).data;
-  const pts: Point[] = [];
+  const pts: DotPoint[] = [];
+
+  const leftBoxX = BOX_X + drawX;
+  const halfW = drawW / 2;
+  const rightBoxX = leftBoxX + halfW;
 
   for (let row = 0; row < TOTAL_ROWS; row++) {
     for (let col = 0; col < TOTAL_COLS; col++) {
@@ -236,7 +256,20 @@ function sampleKanjiInBox(font: string): Point[] {
       }
 
       if (filledCount >= 5) {
-        pts.push({ x: BOX_X + cx, y: BOX_Y + cy });
+        const isLeft = cx < BOX_W / 2;
+        const charIdx = isLeft ? 0 : 1;
+        const bX = isLeft ? leftBoxX : rightBoxX;
+        pts.push({
+          x: BOX_X + cx,
+          y: BOX_Y + cy,
+          charIdx,
+          boxX: bX,
+          boxY: BOX_Y,
+          boxW: halfW,
+          boxH: BOX_H,
+          centerX: bX + halfW / 2,
+          centerY: BOX_Y + BOX_H / 2,
+        });
       }
     }
   }
@@ -244,7 +277,7 @@ function sampleKanjiInBox(font: string): Point[] {
   return pts.slice(0, MAX_DOTS).sort((a, b) => a.x - b.x || a.y - b.y);
 }
 
-function nearestPoint(target: Point, candidates: Point[]): Point {
+function nearestPoint(target: DotPoint, candidates: DotPoint[]): DotPoint {
   let best = candidates[0];
   let bestDist = Infinity;
   for (const c of candidates) {
@@ -257,27 +290,22 @@ function nearestPoint(target: Point, candidates: Point[]): Point {
   return best;
 }
 
-function rotateClamped(x: number, y: number, rad: number, scale: number) {
-  const dx = (x - CENTER_X) * scale;
-  const dy = (y - CENTER_Y) * scale;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  return {
-    x: clamp(CENTER_X + dx * cos - dy * sin, PAD, VIEW_W - PAD),
-    y: clamp(CENTER_Y + dx * sin + dy * cos, PAD, VIEW_H - PAD),
-  };
-}
-
-function buildPairs(latin: Point[], kanji: Point[]): Pair[] {
+function buildPairs(latin: DotPoint[], kanji: DotPoint[]): Pair[] {
   const minLen = Math.min(latin.length, kanji.length);
-  const raw: { from: Point; to: Point; hasFrom: boolean; hasTo: boolean }[] = [];
+  const pairs: Pair[] = [];
 
   for (let i = 0; i < minLen; i++) {
-    raw.push({ from: latin[i], to: kanji[i], hasFrom: true, hasTo: true });
+    pairs.push({
+      from: latin[i],
+      to: kanji[i],
+      hasFrom: true,
+      hasTo: true,
+    });
   }
+
   if (latin.length > minLen) {
     for (let i = minLen; i < latin.length; i++) {
-      raw.push({
+      pairs.push({
         from: latin[i],
         to: nearestPoint(latin[i], kanji),
         hasFrom: true,
@@ -286,7 +314,7 @@ function buildPairs(latin: Point[], kanji: Point[]): Pair[] {
     }
   } else if (kanji.length > minLen) {
     for (let i = minLen; i < kanji.length; i++) {
-      raw.push({
+      pairs.push({
         from: nearestPoint(kanji[i], latin),
         to: kanji[i],
         hasFrom: false,
@@ -295,50 +323,7 @@ function buildPairs(latin: Point[], kanji: Point[]): Pair[] {
     }
   }
 
-  const maxDist = Math.hypot(BOX_W / 2, BOX_H / 2) || 1;
-  const laneH = BOX_H / 5;
-
-  return raw.map((item, idx) => {
-    const dist = Math.hypot(item.from.x - CENTER_X, item.from.y - CENTER_Y);
-    const distNorm = Math.min(1, dist / maxDist);
-
-    const vortexMid = rotateClamped(item.from.x, item.from.y, Math.PI / 3, 0.65);
-    const cluster = rotateClamped(item.from.x, item.from.y, (2 * Math.PI) / 3, 0.32);
-
-    const targetAngle = Math.atan2(item.to.y - CENTER_Y, item.to.x - CENTER_X);
-    const angleNorm = (targetAngle + Math.PI) / (2 * Math.PI);
-    const bloomMid = rotateClamped(item.to.x, item.to.y, -Math.PI / 4, 0.72);
-
-    const laneIdx = clamp(
-      Math.floor(((item.from.y - BOX_Y) / BOX_H) * 5),
-      0,
-      4
-    );
-    const laneY = clamp(BOX_Y + (laneIdx + 0.5) * laneH, PAD, VIEW_H - PAD);
-    const laneX = clamp(
-      item.to.x + (idx % 3 === 0 ? 44 : 22),
-      PAD,
-      VIEW_W - PAD
-    );
-    const waveSign = idx % 2 === 0 ? 1 : -1;
-
-    return {
-      ...item,
-      clusterX: cluster.x,
-      clusterY: cluster.y,
-      vortexMidX: vortexMid.x,
-      vortexMidY: vortexMid.y,
-      bloomMidX: bloomMid.x,
-      bloomMidY: bloomMid.y,
-      distNorm,
-      angleNorm,
-      laneX,
-      laneY,
-      laneWaveY: clamp(laneY + waveSign * 6, PAD, VIEW_H - PAD),
-      landNormX: clamp((item.from.x - BOX_X) / BOX_W, 0, 1),
-      moveDuration: 0.7 + ((idx * 37) % 200) / 1000, // 700-900ms per dot
-    };
-  });
+  return pairs;
 }
 
 export function DotWordmark() {
@@ -347,12 +332,17 @@ export function DotWordmark() {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const inView = useInView(svgRef, { once: true, amount: 0.3 });
 
-  const [kanjiDots, setKanjiDots] = useState<Point[]>([]);
+  const [kanjiDots, setKanjiDots] = useState<DotPoint[]>([]);
   const [phase, setPhase] = useState<Phase>("rest-latin");
+  const [charPhases, setCharPhases] = useState<CharPhase[]>(() =>
+    WORD.map(() => "rest")
+  );
+  const [targets, setTargets] = useState<DotTarget[]>([]);
 
   const isRunningRef = useRef(false);
   const cooldownUntilRef = useRef(0);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const hasAutoPlayedRef = useRef(false);
 
   const pairs = useMemo(() => {
     if (kanjiDots.length === 0) return [];
@@ -398,6 +388,133 @@ export function DotWordmark() {
     return t;
   }, []);
 
+  const runMeltScrambleSettle = useCallback(
+    (
+      direction: "to-kanji" | "to-latin",
+      offsetMs: number,
+      onSettled: () => void
+    ) => {
+      const charCount = direction === "to-kanji" ? 5 : 2;
+      const startR = direction === "to-kanji" ? LATIN_R : KANJI_R;
+      const endR = direction === "to-kanji" ? KANJI_R : LATIN_R;
+
+      const getSource = (p: Pair) => (direction === "to-kanji" ? p.from : p.to);
+      const getDest = (p: Pair) => (direction === "to-kanji" ? p.to : p.from);
+      const hasSource = (p: Pair) =>
+        direction === "to-kanji" ? p.hasFrom : p.hasTo;
+      const hasDest = (p: Pair) =>
+        direction === "to-kanji" ? p.hasTo : p.hasFrom;
+
+      // Group pair indices by source character
+      const charBuckets: number[][] = Array.from({ length: charCount }, () => []);
+      pairs.forEach((p, idx) => {
+        const src = getSource(p);
+        charBuckets[clamp(src.charIdx, 0, charCount - 1)].push(idx);
+      });
+
+      const maxCharDelay = (charCount - 1) * 60;
+
+      for (let cIdx = 0; cIdx < charCount; cIdx++) {
+        const charStart = offsetMs + cIdx * 60;
+        const indices = charBuckets[cIdx];
+
+        // Melt 0-300ms
+        schedule(() => {
+          setCharPhases((prev) => {
+            const next = [...prev];
+            next[cIdx] = "melt";
+            return next;
+          });
+          setTargets((prev) => {
+            const next = [...prev];
+            indices.forEach((pIdx) => {
+              const src = getSource(pairs[pIdx]);
+              const vis = hasSource(pairs[pIdx]);
+              next[pIdx] = {
+                cx: src.centerX + (Math.random() * 2 - 1) * CELL * 0.75,
+                cy: src.centerY + (Math.random() * 2 - 1) * CELL * 0.75,
+                r: vis ? startR * 1.3 : 0.35,
+                visible: vis,
+                charIdx: cIdx,
+              };
+            });
+            return next;
+          });
+        }, charStart);
+
+        // Scramble 300-1800ms (random 150-250ms per character)
+        const scrambleStart = charStart + 300;
+        const scrambleEnd = charStart + 1800;
+
+        const scheduleScramble = (t: number) => {
+          if (t >= scrambleEnd) return;
+          schedule(() => {
+            setCharPhases((prev) => {
+              const next = [...prev];
+              next[cIdx] = "scramble";
+              return next;
+            });
+            setTargets((prev) => {
+              const next = [...prev];
+              indices.forEach((pIdx) => {
+                const src = getSource(pairs[pIdx]);
+                const vis = hasSource(pairs[pIdx]) || hasDest(pairs[pIdx]);
+                next[pIdx] = {
+                  cx: clamp(
+                    src.boxX + Math.random() * src.boxW,
+                    PAD,
+                    VIEW_W - PAD
+                  ),
+                  cy: clamp(
+                    src.boxY + Math.random() * src.boxH,
+                    PAD,
+                    VIEW_H - PAD
+                  ),
+                  r: vis ? startR : 0.35,
+                  visible: vis,
+                  charIdx: cIdx,
+                };
+              });
+              return next;
+            });
+          }, t);
+
+          const step = 150 + Math.floor(Math.random() * 101);
+          scheduleScramble(t + step);
+        };
+
+        scheduleScramble(scrambleStart);
+
+        // Settle 1800-2300ms into the OTHER word's shape
+        schedule(() => {
+          setCharPhases((prev) => {
+            const next = [...prev];
+            next[cIdx] = "settle";
+            return next;
+          });
+          setTargets((prev) => {
+            const next = [...prev];
+            indices.forEach((pIdx) => {
+              const dest = getDest(pairs[pIdx]);
+              const vis = hasDest(pairs[pIdx]);
+              next[pIdx] = {
+                cx: dest.x,
+                cy: dest.y,
+                r: vis ? endR : 0.35,
+                visible: vis,
+                charIdx: cIdx,
+              };
+            });
+            return next;
+          });
+        }, scrambleEnd);
+      }
+
+      schedule(onSettled, offsetMs + maxCharDelay + 2300);
+    },
+    [pairs, schedule]
+  );
+
   const runSequence = useCallback(() => {
     if (
       prefersReducedMotion ||
@@ -411,25 +528,53 @@ export function DotWordmark() {
     isRunningRef.current = true;
     clearAllTimers();
 
-    // KŌTAI -> 抗体 (overlapping smooth moves)
-    setPhase("vortex");
-    schedule(() => setPhase("bloom"), 420);
-    schedule(() => setPhase("settle-kanji"), 1350);
-    schedule(() => setPhase("hold-kanji"), 1600);
+    setTargets(
+      pairs.map((p) => ({
+        cx: p.from.x,
+        cy: p.from.y,
+        r: p.hasFrom ? LATIN_R : 0.35,
+        visible: p.hasFrom,
+        charIdx: p.from.charIdx,
+      }))
+    );
+    setCharPhases(WORD.map(() => "rest"));
+    setPhase("animating");
 
-    // Hold 抗体 3 seconds (1600 -> 4600ms), then return to KŌTAI
-    schedule(() => setPhase("unzip"), 4600);
-    schedule(() => setPhase("land"), 5150);
-    schedule(() => setPhase("settle-latin"), 6050);
-    schedule(() => {
-      setPhase("rest-latin");
-      isRunningRef.current = false;
-      cooldownUntilRef.current = Date.now() + 1500;
-    }, 6300);
-  }, [clearAllTimers, pairs.length, prefersReducedMotion, schedule]);
+    // 1) KŌTAI -> 抗体
+    runMeltScrambleSettle("to-kanji", 0, () => {
+      setPhase("hold-kanji");
+
+      // 2) Hold 抗体 3 seconds, then 抗体 -> KŌTAI
+      schedule(() => {
+        setTargets(
+          pairs.map((p) => ({
+            cx: p.to.x,
+            cy: p.to.y,
+            r: p.hasTo ? KANJI_R : 0.35,
+            visible: p.hasTo,
+            charIdx: p.to.charIdx,
+          }))
+        );
+        setCharPhases(WORD.map(() => "rest"));
+        setPhase("animating");
+
+        runMeltScrambleSettle("to-latin", 0, () => {
+          setPhase("rest-latin");
+          setCharPhases(WORD.map(() => "rest"));
+          isRunningRef.current = false;
+          cooldownUntilRef.current = Date.now() + 1500;
+        });
+      }, 3000);
+    });
+  }, [
+    clearAllTimers,
+    pairs,
+    prefersReducedMotion,
+    runMeltScrambleSettle,
+    schedule,
+  ]);
 
   // Play once on first scroll into view
-  const hasAutoPlayedRef = useRef(false);
   useEffect(() => {
     if (
       inView &&
@@ -441,12 +586,6 @@ export function DotWordmark() {
       runSequence();
     }
   }, [inView, pairs.length, prefersReducedMotion, runSequence]);
-
-  const isMoving =
-    phase === "vortex" ||
-    phase === "bloom" ||
-    phase === "unzip" ||
-    phase === "land";
 
   return (
     <svg
@@ -468,11 +607,9 @@ export function DotWordmark() {
           height={VIEW_H * 1.4}
           colorInterpolationFilters="sRGB"
         >
-          <motion.feGaussianBlur
+          <feGaussianBlur
             in="SourceGraphic"
-            initial={{ stdDeviation: GOO_REST_STD }}
-            animate={{ stdDeviation: isMoving ? GOO_BOOST_STD : GOO_REST_STD }}
-            transition={{ duration: 0.3, ease: "easeInOut" }}
+            stdDeviation={GOO_STD_DEV}
             result="blur"
           />
           <feColorMatrix
@@ -492,7 +629,7 @@ export function DotWordmark() {
                 key={`latin-${idx}`}
                 cx={dot.x}
                 cy={dot.y}
-                r={R}
+                r={LATIN_R}
                 fill="var(--ink)"
               />
             ))
@@ -502,131 +639,28 @@ export function DotWordmark() {
                   key={`kanji-${idx}`}
                   cx={dot.x}
                   cy={dot.y}
-                  r={R}
+                  r={KANJI_R}
                   fill="var(--ink)"
                 />
               ))
-            : pairs.map((pair, idx) => {
-                if (phase === "vortex") {
-                  if (!pair.hasFrom) return null;
-                  return (
-                    <motion.circle
-                      key={`pair-${idx}`}
-                      cx={pair.from.x}
-                      cy={pair.from.y}
-                      r={R}
-                      fill="var(--ink)"
-                      animate={{
-                        cx: [pair.from.x, pair.vortexMidX, pair.clusterX],
-                        cy: [pair.from.y, pair.vortexMidY, pair.clusterY],
-                        r: [R, SWELL_R, SWELL_R],
-                      }}
-                      transition={{
-                        duration: pair.moveDuration,
-                        delay: (1 - pair.distNorm) * 0.14,
-                        times: [0, 0.5, 1],
-                        ease: SMOOTH_EASE,
-                      }}
-                    />
-                  );
-                }
-
-                if (phase === "bloom") {
-                  if (!pair.hasTo) return null;
-                  return (
-                    <motion.circle
-                      key={`pair-${idx}`}
-                      cx={pair.clusterX}
-                      cy={pair.clusterY}
-                      r={pair.hasFrom ? SWELL_R : 0.35}
-                      fill="var(--ink)"
-                      animate={{
-                        cx: [pair.clusterX, pair.bloomMidX, pair.to.x],
-                        cy: [pair.clusterY, pair.bloomMidY, pair.to.y],
-                        r: [pair.hasFrom ? SWELL_R : 0.35, SWELL_R, R],
-                      }}
-                      transition={{
-                        duration: pair.moveDuration,
-                        delay: pair.angleNorm * 0.18,
-                        times: [0, 0.5, 1],
-                        ease: SMOOTH_EASE,
-                      }}
-                    />
-                  );
-                }
-
-                if (phase === "settle-kanji") {
-                  if (!pair.hasTo) return null;
-                  return (
-                    <motion.circle
-                      key={`pair-${idx}`}
-                      cx={pair.to.x}
-                      cy={pair.to.y}
-                      r={R}
-                      fill="var(--ink)"
-                      animate={{ cx: pair.to.x, cy: pair.to.y, r: R }}
-                      transition={SETTLE_TRANSITION}
-                    />
-                  );
-                }
-
-                if (phase === "unzip") {
-                  if (!pair.hasFrom && !pair.hasTo) return null;
-                  return (
-                    <motion.circle
-                      key={`pair-${idx}`}
-                      cx={pair.to.x}
-                      cy={pair.to.y}
-                      r={pair.hasTo ? R : 0.35}
-                      fill="var(--ink)"
-                      animate={{
-                        cx: [pair.to.x, (pair.to.x + pair.laneX) / 2, pair.laneX],
-                        cy: [pair.to.y, pair.laneWaveY, pair.laneY],
-                        r: [pair.hasTo ? R : 0.35, SWELL_R, pair.hasFrom ? SWELL_R : 0.35],
-                      }}
-                      transition={{
-                        duration: pair.moveDuration,
-                        times: [0, 0.5, 1],
-                        ease: SMOOTH_EASE,
-                      }}
-                    />
-                  );
-                }
-
-                if (phase === "land") {
-                  if (!pair.hasFrom) return null;
-                  return (
-                    <motion.circle
-                      key={`pair-${idx}`}
-                      cx={pair.laneX}
-                      cy={pair.laneY}
-                      r={SWELL_R}
-                      fill="var(--ink)"
-                      animate={{
-                        cx: pair.from.x,
-                        cy: pair.from.y,
-                        r: R,
-                      }}
-                      transition={{
-                        duration: pair.moveDuration,
-                        delay: pair.landNormX * 0.18,
-                        ease: SMOOTH_EASE,
-                      }}
-                    />
-                  );
-                }
-
-                // settle-latin
-                if (!pair.hasFrom) return null;
+            : targets.map((t, idx) => {
+                if (!t.visible) return null;
+                const cp = charPhases[t.charIdx] ?? "rest";
+                const transition =
+                  cp === "melt"
+                    ? MELT_TRANSITION
+                    : cp === "scramble"
+                      ? SCRAMBLE_TRANSITION
+                      : SETTLE_TRANSITION;
                 return (
                   <motion.circle
-                    key={`pair-${idx}`}
-                    cx={pair.from.x}
-                    cy={pair.from.y}
-                    r={R}
+                    key={`anim-${idx}`}
+                    cx={t.cx}
+                    cy={t.cy}
+                    r={t.r}
                     fill="var(--ink)"
-                    animate={{ cx: pair.from.x, cy: pair.from.y, r: R }}
-                    transition={SETTLE_TRANSITION}
+                    animate={{ cx: t.cx, cy: t.cy, r: t.r }}
+                    transition={transition}
                   />
                 );
               })}
