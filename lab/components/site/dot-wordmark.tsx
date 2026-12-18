@@ -5,18 +5,18 @@ import { motion, useInView, useReducedMotion, type Transition } from "motion/rea
 
 const LETTERS: Record<string, string[]> = {
   K: [
-    "11001",
-    "11010",
-    "11100",
-    "11010",
-    "11001",
+    "10010",
+    "10100",
+    "11000",
+    "10100",
+    "10010",
   ],
   O: [
-    "11111",
+    "01110",
     "10001",
     "10001",
     "10001",
-    "11111",
+    "01110",
   ],
   T: [
     "11111",
@@ -27,10 +27,10 @@ const LETTERS: Record<string, string[]> = {
   ],
   A: [
     "01110",
-    "11011",
+    "10001",
     "11111",
-    "11011",
-    "11011",
+    "10001",
+    "10001",
   ],
   I: [
     "11111",
@@ -43,17 +43,18 @@ const LETTERS: Record<string, string[]> = {
 
 const WORD = ["K", "O", "T", "A", "I"] as const;
 const GRID_SIZE = 5;
+const MACRON_ROWS = 2; // row 0 = macron, row 1 = 1-row gap, rows 2..6 = 5x5 letters
 const GAP_COLS = 1;
 const TOTAL_COLS = WORD.length * GRID_SIZE + (WORD.length - 1) * GAP_COLS;
-const TOTAL_ROWS = GRID_SIZE;
+const TOTAL_ROWS = GRID_SIZE + MACRON_ROWS;
 
 const CELL = 20;
 const PAD = 32;
-const BASE_R = CELL * 0.62;
+const BASE_R = CELL * 0.52;
 const MELT_R = BASE_R * 1.3;
 const VIEW_W = TOTAL_COLS * CELL + PAD * 2;
 const VIEW_H = TOTAL_ROWS * CELL + PAD * 2;
-const GOO_STD_DEV = Number((BASE_R * 0.45).toFixed(2));
+const GOO_STD_DEV = Number((BASE_R * 0.28).toFixed(2));
 
 type Phase = "rest" | "melt" | "scramble" | "settle";
 
@@ -98,7 +99,24 @@ function buildDots(): { dots: Dot[]; letterDotIndices: number[][] } {
     const grid = LETTERS[letter];
     const colOffset = letterIdx * (GRID_SIZE + GAP_COLS);
     const centerX = PAD + (colOffset + GRID_SIZE / 2) * CELL;
-    const centerY = PAD + (TOTAL_ROWS / 2) * CELL;
+    const centerY = PAD + (MACRON_ROWS + GRID_SIZE / 2) * CELL;
+
+    if (letter === "O") {
+      for (let colIdx = 1; colIdx <= 3; colIdx++) {
+        const col = colOffset + colIdx;
+        const dotIndex = dots.length;
+        letterDotIndices[letterIdx].push(dotIndex);
+        dots.push({
+          id: `macron-${letterIdx}-${colIdx}`,
+          letterIdx,
+          homeX: PAD + col * CELL + CELL / 2,
+          homeY: PAD + CELL / 2,
+          centerX,
+          centerY,
+          colOffset,
+        });
+      }
+    }
 
     grid.forEach((rowStr, rowIdx) => {
       for (let colIdx = 0; colIdx < rowStr.length; colIdx++) {
@@ -110,7 +128,7 @@ function buildDots(): { dots: Dot[]; letterDotIndices: number[][] } {
             id: `${letter}-${letterIdx}-${rowIdx}-${colIdx}`,
             letterIdx,
             homeX: PAD + col * CELL + CELL / 2,
-            homeY: PAD + rowIdx * CELL + CELL / 2,
+            homeY: PAD + (rowIdx + MACRON_ROWS) * CELL + CELL / 2,
             centerX,
             centerY,
             colOffset,
@@ -217,7 +235,7 @@ export function DotWordmark() {
               const d = dots[dotIdx];
               next[dotIdx] = {
                 cx: PAD + (d.colOffset + col) * CELL + CELL / 2,
-                cy: PAD + row * CELL + CELL / 2,
+                cy: PAD + (row + MACRON_ROWS) * CELL + CELL / 2,
                 r: BASE_R,
               };
             });
@@ -270,7 +288,7 @@ export function DotWordmark() {
     <svg
       ref={svgRef}
       role="img"
-      aria-label="Kotai"
+      aria-label="Kōtai"
       viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
       onPointerEnter={runSequence}
       className="mx-auto block h-auto w-[88%] cursor-pointer select-none max-md:w-full"
@@ -285,7 +303,7 @@ export function DotWordmark() {
           <feColorMatrix
             in="blur"
             type="matrix"
-            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -12"
+            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"
             result="goo"
           />
           <feComposite in="SourceGraphic" in2="goo" operator="atop" />
