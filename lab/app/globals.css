@@ -107,10 +107,10 @@
     @apply border-border outline-ring/50;
   }
   body {
-    background-color: var(--dawn-white);
+    background-color: var(--dawn-blush);
     background-image:
       radial-gradient(65% 65% at 15% 85%, color-mix(in srgb, var(--dawn-violet) 40%, transparent) 0%, transparent 70%),
-      linear-gradient(180deg, var(--dawn-white) 0%, var(--dawn-blush) 15%, var(--dawn-pink) 28%, var(--dawn-rose) 45%, var(--dawn-mauve) 60%, var(--dawn-violet) 78%, var(--dawn-periwinkle) 100%);
+      linear-gradient(180deg, var(--dawn-blush) 0%, var(--dawn-pink) 22%, var(--dawn-rose) 48%, var(--dawn-mauve) 74%, var(--dawn-violet) 100%);
     background-attachment: fixed;
     color: var(--ink);
   }

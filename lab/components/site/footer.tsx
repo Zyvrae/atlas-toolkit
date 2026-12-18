@@ -28,17 +28,13 @@ export function Footer() {
       className="relative flex min-h-screen flex-col justify-between overflow-hidden px-[6vw] pt-12 pb-10 max-md:min-h-0 max-md:gap-16 max-md:pt-10 max-md:pb-8"
       style={{
         color: "var(--ink)",
-        backgroundImage: [
-          "radial-gradient(65% 65% at 15% 85%, color-mix(in srgb, var(--dawn-violet) 40%, transparent) 0%, transparent 70%)",
-          "linear-gradient(180deg, var(--dawn-white) 0%, var(--dawn-blush) 15%, var(--dawn-pink) 28%, var(--dawn-rose) 45%, var(--dawn-mauve) 60%, var(--dawn-violet) 78%, var(--dawn-periwinkle) 100%)",
-        ].join(", "),
       }}
     >
       {/* Top centred line */}
       <p
         className="text-center text-xs font-medium tracking-[0.2em] uppercase"
         style={{
-          color: "color-mix(in srgb, var(--ink) 60%, transparent)",
+          color: "var(--ink)",
         }}
       >
         Every app, protected.
@@ -112,7 +108,7 @@ export function Footer() {
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className="inline-block py-0.5 text-sm opacity-80 transition-opacity duration-150 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                    className="inline-block py-0.5 text-sm opacity-90 transition-opacity duration-150 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
                   >
                     {item.label}
                   </Link>
@@ -128,12 +124,12 @@ export function Footer() {
                       href={item.href}
                       target={item.external ? "_blank" : undefined}
                       rel={item.external ? "noopener noreferrer" : undefined}
-                      className="inline-block py-0.5 text-sm opacity-80 transition-opacity duration-150 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                      className="inline-block py-0.5 text-sm opacity-90 transition-opacity duration-150 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
                     >
                       {item.label}
                     </a>
                   ) : (
-                    <span className="inline-block py-0.5 text-sm opacity-80">
+                    <span className="inline-block py-0.5 text-sm opacity-90">
                       {item.label}
                     </span>
                   )}
@@ -147,7 +143,7 @@ export function Footer() {
         <div
           className="flex flex-col gap-1 text-xs leading-relaxed"
           style={{
-            color: "color-mix(in srgb, var(--ink) 55%, transparent)",
+            color: "color-mix(in srgb, var(--ink) 85%, transparent)",
           }}
         >
           <p>

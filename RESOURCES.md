@@ -13,3 +13,8 @@ Every collected item, logged when added. Copy the matching line into the hackath
 | Motion Primitives | skills | https://github.com/ibelick/motion-primitives | MIT | 2026-12-18 |
 | AI Website Cloner | skills | https://github.com/JCodesMore/ai-website-cloner-template | MIT | 2026-12-18 |
 | lab playground (Next.js + shadcn + motion) | lab | https://nextjs.org | MIT | 2026-12-18 |
+| three | lab | https://github.com/mrdoob/three.js | MIT | 2026-12-18 |
+| @react-three/fiber | lab | https://github.com/pmndrs/react-three-fiber | MIT | 2026-12-18 |
+| @react-three/drei | lab | https://github.com/pmndrs/drei | MIT | 2026-12-18 |
+| @types/three | lab | https://github.com/DefinitelyTyped/DefinitelyTyped | MIT | 2026-12-18 |
+| Spine model (each vertebra separately) | lab/public/models/spine.glb | https://www.cgtrader.com/free-3d-models/science/medical/spine-model-with-each-vertebra-separately | Royalty Free (no AI), by terekhin | 2026-12-18 |
