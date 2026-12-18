@@ -60,6 +60,15 @@
   --warning: #FFB547;
   --danger: #FF5A4E;
 
+  --dawn-white: #F9F9F9;
+  --dawn-blush: #FBEFF3;
+  --dawn-pink: #F9DAE2;
+  --dawn-rose: #E1ABCD;
+  --dawn-mauve: #B37AB1;
+  --dawn-violet: #B084D3;
+  --dawn-periwinkle: #B4AAEF;
+  --ink: #111111;
+
   --background: var(--space);
   --foreground: var(--starlight);
   --card-foreground: var(--starlight);
