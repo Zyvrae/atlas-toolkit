@@ -60,8 +60,17 @@
   --warning: #FFB547;
   --danger: #FF5A4E;
 
-  --background: var(--space);
-  --foreground: var(--starlight);
+  --dawn-white: #F9F9F9;
+  --dawn-blush: #FBEFF3;
+  --dawn-pink: #F9DAE2;
+  --dawn-rose: #E1ABCD;
+  --dawn-mauve: #B37AB1;
+  --dawn-violet: #B084D3;
+  --dawn-periwinkle: #B4AAEF;
+  --ink: #111111;
+
+  --background: var(--dawn-white);
+  --foreground: var(--ink);
   --card-foreground: var(--starlight);
   --popover: var(--card);
   --popover-foreground: var(--starlight);
@@ -98,8 +107,12 @@
     @apply border-border outline-ring/50;
   }
   body {
-    background-color: var(--space);
-    color: var(--starlight);
+    background-color: var(--dawn-white);
+    background-image:
+      radial-gradient(65% 65% at 15% 85%, color-mix(in srgb, var(--dawn-violet) 40%, transparent) 0%, transparent 70%),
+      linear-gradient(180deg, var(--dawn-white) 0%, var(--dawn-blush) 15%, var(--dawn-pink) 28%, var(--dawn-rose) 45%, var(--dawn-mauve) 60%, var(--dawn-violet) 78%, var(--dawn-periwinkle) 100%);
+    background-attachment: fixed;
+    color: var(--ink);
   }
   html {
     @apply font-sans;
