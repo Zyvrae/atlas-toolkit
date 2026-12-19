@@ -18,3 +18,5 @@ Every collected item, logged when added. Copy the matching line into the hackath
 | @react-three/drei | lab | https://github.com/pmndrs/drei | MIT | 2026-12-18 |
 | @types/three | lab | https://github.com/DefinitelyTyped/DefinitelyTyped | MIT | 2026-12-18 |
 | Spine model (each vertebra separately) | lab/public/models/spine.glb | https://www.cgtrader.com/free-3d-models/science/medical/spine-model-with-each-vertebra-separately | Royalty Free (no AI), by terekhin | 2026-12-18 |
+| @react-three/postprocessing | lab | https://github.com/pmndrs/react-postprocessing | MIT | 2026-12-19 |
+| postprocessing | lab | https://github.com/pmndrs/postprocessing | Zlib | 2026-12-19 |

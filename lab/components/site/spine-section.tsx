@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import { useMotionValueEvent, useScroll, useSpring } from "motion/react";
+import { useMotionValueEvent, useScroll, useSpring, useVelocity } from "motion/react";
 
 const SpineScene = dynamic(() => import("@/components/site/spine-scene"), {
   ssr: false,
@@ -12,6 +12,7 @@ export function SpineSection() {
   const sectionRef = useRef<HTMLElement | null>(null);
   const pointerRef = useRef({ x: 0, y: 0 });
   const scrollProgressRef = useRef(0);
+  const scrollVelocityRef = useRef(0);
   const [isVisible, setIsVisible] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -26,8 +27,14 @@ export function SpineSection() {
     damping: 25,
   });
 
+  const scrollVelocity = useVelocity(scrollYProgress);
+
   useMotionValueEvent(smoothProgress, "change", (latest) => {
     scrollProgressRef.current = latest;
+  });
+
+  useMotionValueEvent(scrollVelocity, "change", (latest) => {
+    scrollVelocityRef.current = latest;
   });
 
   useEffect(() => {
@@ -87,12 +94,21 @@ export function SpineSection() {
           : "relative h-[300svh] w-full bg-transparent max-md:h-[240svh]"
       }
     >
-      <div className="sticky top-0 h-[100svh] w-full overflow-hidden">
+      <div
+        className="sticky top-0 h-[100svh] w-full overflow-hidden"
+        style={{
+          maskImage:
+            "linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%)",
+          WebkitMaskImage:
+            "linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%)",
+        }}
+      >
         <SpineScene
           isVisible={isVisible}
           reducedMotion={reducedMotion}
           isMobile={isMobile}
           scrollProgressRef={scrollProgressRef}
+          scrollVelocityRef={scrollVelocityRef}
           pointerRef={pointerRef}
         />
       </div>
